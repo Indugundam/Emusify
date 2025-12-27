@@ -1,1 +1,32 @@
+# Secrets and credentials
+secret.py
+
+# Model files / large binaries
+fer.h5
+*.h5
+
+# Virtual environments
+venv/
+
+# Flask instance folder (may contain secrets/config)
+instance/
+
+# Environment files
+.env
+
+# Token / credential files
+tokens.json
+credentials.json
+
+# Private keys
+*.pem
+*.key
+
+# Python cache
+__pycache__/
+*.pyc
+
+# OS files
+.DS_Store
+
 secret.py
