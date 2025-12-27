@@ -1,0 +1,71 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta http-equiv="X-UA-Compatible" content="IE=edge">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.0.2/dist/css/bootstrap.min.css" rel="stylesheet" integrity="sha384-EVSTQN3/azprG1Anm3QDgpJLIm9Nao0Yz1ztcQTwFspd3yD65VohhpuuCOmLASjC" crossorigin="anonymous">
+  <link rel="stylesheet" href="../static/main.css">
+  <title>Mood History</title>
+  <link rel="shortcut icon" type="image/png" href="../static/fev1M1.png">
+</head>
+<body class="index">
+  <nav id="navbar" class="navbar navbar-expand-lg navbar-dark">
+    <div id="logo">
+      <img src="../static/logo2.png" alt="Emusify">
+    </div>
+
+    <div class="p">
+      <h1>Mood Calendar</h1>
+    </div>
+
+    <div class="ms-auto d-flex align-items-center">
+      <span class="text-white me-3">Welcome, {{ username }}!</span>
+      <div class="dropdown">
+        <button class="btn btn-outline-light dropdown-toggle" type="button" id="profileDropdown" data-bs-toggle="dropdown" aria-expanded="false">
+          <i class="fas fa-user-circle"></i>
+        </button>
+        <ul class="dropdown-menu dropdown-menu-end" aria-labelledby="profileDropdown">
+          <li><span class="dropdown-item-text">{{ username }}</span></li>
+          <li><hr class="dropdown-divider"></li>
+          <li><a class="dropdown-item" href="{{ url_for('index') }}"><i class="fas fa-camera"></i> Detection</a></li>
+          <li><a class="dropdown-item" href="{{ url_for('favorites') }}"><i class="fas fa-heart"></i> Favorites</a></li>
+          <li><hr class="dropdown-divider"></li>
+          <li><a class="dropdown-item" href="{{ url_for('logout') }}"><i class="fas fa-sign-out-alt"></i> Logout</a></li>
+        </ul>
+      </div>
+    </div>
+  </nav>
+
+  <div class="container mt-5">
+    <h2 class="text-center mb-4">{{ month_name }} {{ year }}</h2>
+    <div class="calendar">
+      <div class="row">
+        <div class="col">Sun</div>
+        <div class="col">Mon</div>
+        <div class="col">Tue</div>
+        <div class="col">Wed</div>
+        <div class="col">Thu</div>
+        <div class="col">Fri</div>
+        <div class="col">Sat</div>
+      </div>
+      {% for week in cal %}
+      <div class="row">
+        {% for day in week %}
+        <div class="col day">
+          {% if day != 0 %}
+          <div class="day-number">{{ day }}</div>
+          {% if day in emotion_dict %}
+          <div class="emoji">{{ emotion_dict[day] | emotion_to_emoji }}</div>
+          {% endif %}
+          {% endif %}
+        </div>
+        {% endfor %}
+      </div>
+      {% endfor %}
+    </div>
+  </div>
+
+  <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.0.2/dist/js/bootstrap.bundle.min.js" integrity="sha384-MrcW6ZMFYlzcLA8Nl+NtUVF0sA7MsXsP1UyJoMp4YLEuNSfAP+JcXn/tWtIaxVXM" crossorigin="anonymous"></script>
+</body>
+</html>

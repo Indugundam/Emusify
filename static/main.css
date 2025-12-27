@@ -11,16 +11,14 @@ html{
 
 /* NAVBAR */
 #navbar{
-    
+    background-color: #2F303A;
     display: flex;
     align-items: center;
+    justify-content: space-between;
     position: relative;
     top: 0px;
-}
-#navbar::before{
-    
-    background-color: #2F303A;
-
+    width: 100%;
+    padding: 0 20px;
 }
 #logo{
     margin: 10px 27px;
@@ -41,7 +39,8 @@ html{
     color: white;
     /* color: rgb(148, 40, 40); */
     list-style: none;
-    font-size: 28px;
+    font-size: 36px;
+    margin-top: 15px;
 } 
 .detail{
     margin-left: 4%;
@@ -92,12 +91,45 @@ html{
     left: 30px;
 
 }
-.index{
-    height: 100%;
-    width: 100%;
-    margin: 7rem 0 0 0;
-    background: #2F303A;
+.calendar {
+    max-width: 600px;
+    margin: 0 auto;
+    border: 1px solid #ddd;
+    border-radius: 8px;
+    overflow: hidden;
+}
 
+.calendar .row {
+    display: flex;
+}
+
+.calendar .col {
+    flex: 1;
+    padding: 10px;
+    text-align: center;
+    border-right: 1px solid #ddd;
+    border-bottom: 1px solid #ddd;
+}
+
+.calendar .col:last-child {
+    border-right: none;
+}
+
+.calendar .day {
+    min-height: 80px;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    align-items: center;
+}
+
+.calendar .day-number {
+    font-weight: bold;
+    margin-bottom: 5px;
+}
+
+.calendar .emoji {
+    font-size: 2rem;
 }
 
 .resultpage{
@@ -136,7 +168,7 @@ html{
 	border: solid 8px transparent;
 	border-radius: 0.8rem;
 }
-.btn{
+.btn-custom{
     margin: 15px 7px;
     background-color: black;
     color: white;
@@ -146,11 +178,11 @@ html{
     font-size: 18px;
     cursor: pointer;
 }
-.btn a{
+.btn-custom a{
     text-decoration: none;
     color: white;
 }
-.btn:hover {
+.btn-custom:hover {
    
     background-color: black;
     padding: 10px 30px;
