@@ -1,32 +1,39 @@
-# Secrets and credentials
+# Secret data related files
 secret.py
+get_spotify_tokens.py
+refresh.py
 
-# Model files / large binaries
-fer.h5
-*.h5
-
-# Virtual environments
-venv/
-
-# Flask instance folder (may contain secrets/config)
-instance/
-
-# Environment files
-.env
-
-# Token / credential files
-tokens.json
-credentials.json
-
-# Private keys
-*.pem
-*.key
-
-# Python cache
+# Python cache and common ignores
 __pycache__/
 *.pyc
+*.pyo
+*.pyd
+.Python
+env/
+venv/
+.venv/
+pip-log.txt
+pip-delete-this-directory.txt
+.tox/
+.coverage
+.coverage.*
+.cache
+nosetests.xml
+coverage.xml
+*.cover
+*.log
+.git
+.mypy_cache
+.pytest_cache
+.hypothesis
+
+# IDE files
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
 
 # OS files
 .DS_Store
-
-secret.py
+Thumbs.db
