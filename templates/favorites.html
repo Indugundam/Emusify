@@ -6,28 +6,198 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.0.2/dist/css/bootstrap.min.css" rel="stylesheet" integrity="sha384-EVSTQN3/azprG1Anm3QDgpJLIm9Nao0Yz1ztcQTwFspd3yD65VohhpuuCOmLASjC" crossorigin="anonymous">
   <link rel="stylesheet" href="../static/main.css">
-  <title>My Favorites</title>
-  <link rel="shortcut icon" type="image/png" href="../static/fev1M1.png">
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css">
+  <title>Emusify</title>
+  <link rel="shortcut icon" type="image/png" href="../static/logo2.png">
+  <style>
+    nav h1 {
+      text-align: center;
+      margin: 0;
+    }
+
+    .detail {
+      margin-left: 4%;
+      margin-top: 2%;
+      margin-bottom: 206px;
+    }
+
+    .emotion-section {
+      margin-bottom: 50px;
+    }
+
+    .emotion-title {
+      font-family: 'Baloo Bhaijaan 2', cursive;
+      font-size: 32px;
+      color: white;
+      margin-bottom: 20px;
+      display: flex;
+      align-items: center;
+      gap: 15px;
+    }
+
+    .emotion-title i {
+      font-size: 36px;
+    }
+
+    .items-grid {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0;
+    }
+
+    .item-container {
+      position: relative;
+      width: 30%;
+      padding: 1rem 1rem;
+      display: inline-block;
+    }
+
+    .delete-btn {
+      position: absolute;
+      top: 10px;
+      right: 10px;
+      background-color: #ff6b6b;
+      color: white;
+      border: none;
+      border-radius: 50%;
+      width: 40px;
+      height: 40px;
+      cursor: pointer;
+      font-size: 16px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      z-index: 10;
+      transition: all 0.3s ease;
+      padding: 0;
+    }
+
+    .delete-btn:hover {
+      background-color: #ff5252;
+      transform: scale(1.1);
+    }
+
+    .empty-state {
+      text-align: center;
+      padding: 80px 20px;
+      color: white;
+    }
+
+    .empty-state h2 {
+      font-family: 'Baloo Bhaijaan 2', cursive;
+      font-size: 36px;
+      margin-bottom: 20px;
+    }
+
+    .empty-state p {
+      font-size: 18px;
+      margin-bottom: 20px;
+      color: #ccc;
+    }
+
+    .empty-state i {
+      font-size: 80px;
+      color: #555;
+      margin-bottom: 20px;
+    }
+
+    .btn-discover {
+      background-color: #ff6b6b;
+      color: white;
+      border: none;
+      padding: 12px 30px;
+      border-radius: 8px;
+      font-size: 16px;
+      cursor: pointer;
+      transition: all 0.3s ease;
+      text-decoration: none;
+      display: inline-block;
+    }
+
+    .btn-discover:hover {
+      background-color: #ff5252;
+      box-shadow: 0 4px 12px rgba(255, 107, 107, 0.4);
+    }
+
+    /* Toast Notification Styles */
+    .toast-container {
+      position: fixed;
+      bottom: 20px;
+      right: 20px;
+      z-index: 9999;
+      max-width: 350px;
+    }
+
+    .toast {
+      background-color: #2F303A;
+      color: white;
+      padding: 16px;
+      margin-bottom: 10px;
+      border-radius: 8px;
+      border-left: 4px solid;
+      box-shadow: 0 4px 12px rgba(0, 0, 0, 0.3);
+      animation: slideIn 0.3s ease;
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+
+    .toast.success {
+      border-left-color: #4caf50;
+    }
+
+    .toast.error {
+      border-left-color: #ff6b6b;
+    }
+
+    .toast i {
+      font-size: 18px;
+    }
+
+    @keyframes slideIn {
+      from {
+        transform: translateX(400px);
+        opacity: 0;
+      }
+      to {
+        transform: translateX(0);
+        opacity: 1;
+      }
+    }
+
+    @keyframes slideOut {
+      from {
+        transform: translateX(0);
+        opacity: 1;
+      }
+      to {
+        transform: translateX(400px);
+        opacity: 0;
+      }
+    }
+
+    .toast.removing {
+      animation: slideOut 0.3s ease;
+    }
+  </style>
 </head>
-<body class="index">
+<body class="index resultpage">
   <nav id="navbar" class="navbar navbar-expand-lg navbar-dark">
     <div id="logo">
       <img src="../static/logo2.png" alt="Emusify">
     </div>
 
     <div class="p">
-      <h1>My Favorites</h1>
+      <h1><i class="fas fa-heart"></i> My Favorites</h1>
     </div>
 
     <div class="ms-auto d-flex align-items-center">
-      <span class="text-white me-3">Welcome, {{ username }}!</span>
       <div class="dropdown">
         <button class="btn btn-outline-light dropdown-toggle" type="button" id="profileDropdown" data-bs-toggle="dropdown" aria-expanded="false">
-          <i class="fas fa-user-circle"></i>
+          <i class="fas fa-user-circle"></i> {{ username }}
         </button>
         <ul class="dropdown-menu dropdown-menu-end" aria-labelledby="profileDropdown">
-          <li><span class="dropdown-item-text">{{ username }}</span></li>
-          <li><hr class="dropdown-divider"></li>
+          <li><a class="dropdown-item" href="{{ url_for('main') }}"><i class="fas fa-home"></i> Home</a></li>
           <li><a class="dropdown-item" href="{{ url_for('index') }}"><i class="fas fa-camera"></i> Detection</a></li>
           <li><a class="dropdown-item" href="{{ url_for('history') }}"><i class="fas fa-history"></i> History</a></li>
           <li><hr class="dropdown-divider"></li>
@@ -37,36 +207,109 @@
     </div>
   </nav>
 
-  <div class="card text-center mt-5 border-0">
-    <div class="card-body">
-      <h2 class="card-title">Your Favorite Videos and Music</h2>
-      <p class="card-text text-muted">No favorites yet. Add some from the results!</p>
-      <p style="font-size: 3rem;">💖</p>
+  {% if not favorites %}
+  <div class="detail">
+    <div class="empty-state">
+      <i class="fas fa-heart"></i>
+      <h2>No Favorites Yet</h2>
+      <p>Add your favorite songs and videos to your wishlist!</p>
+      <a href="{{ url_for('index') }}" class="btn-discover">Start Discovering</a>
     </div>
   </div>
-    {% if favorites %}
-    <div class="row">
-      {% for fav in favorites %}
-      <div class="col-md-4 mb-4">
-        <div class="card">
-          <div class="card-body">
-            <h5 class="card-title">{{ fav.type.title() }}</h5>
-            <p class="card-text">Emotion: {{ fav.emotion }}</p>
-            <p class="card-text">Added: {{ fav.date_added.strftime('%Y-%m-%d') }}</p>
-            {% if fav.type == 'video' %}
-            <iframe width="100%" height="200" src="https://www.youtube.com/embed/{{ fav.item_id }}" frameborder="0" allowfullscreen></iframe>
+  {% else %}
+  <div class="detail">
+    <!-- Group favorites by emotion -->
+    {% set emotions = ['Happy', 'Sad', 'Angry', 'Neutral', 'Surprise', 'Fear'] %}
+    {% set emotion_icons = {'Happy': '😊', 'Sad': '😢', 'Angry': '😠', 'Neutral': '😐', 'Surprise': '😲', 'Fear': '😨'} %}
+
+    {% for emotion in emotions %}
+      {% set emotion_favs = favorites | selectattr('emotion', 'equalto', emotion) | list %}
+      
+      {% if emotion_favs %}
+      <div class="emotion-section">
+        <h2 class="emotion-title">
+          <span>{{ emotion_icons[emotion] }}</span>
+          <span><i class="fas fa-list"></i> {{ emotion }} Music & Videos</span>
+        </h2>
+
+        <div class="items-grid">
+          {% for fav in emotion_favs %}
+          <div class="item-container">
+            <button class="delete-btn" onclick="removeFromWishlist({{ fav.id }})" title="Remove from Wishlist">
+              <i class="fas fa-trash"></i>
+            </button>
+            <div style="position: absolute; top: 50px; left: 15px; font-size: 24px; z-index: 9;">
+              {% if fav.type == 'music' %}
+              <i class="fas fa-music" style="color: #4caf50;"></i>
+              {% else %}
+              <i class="fas fa-video" style="color: #2196f3;"></i>
+              {% endif %}
+            </div>
+            {% if fav.type == 'music' %}
+              <iframe src="https://open.spotify.com/embed/track/{{ fav.item_id }}?utm_source=generator" width="100%" height="380" frameborder="0" allowfullscreen="" allow="autoplay; clipboard-write; encrypted-media; fullscreen; picture-in-picture"></iframe>
             {% else %}
-            <p>Track ID: {{ fav.item_id }}</p>
-            <!-- Could embed Spotify player here -->
+              <iframe width="100%" height="380" src="https://www.youtube.com/embed/{{ fav.item_id }}" frameborder="0" allowfullscreen></iframe>
             {% endif %}
           </div>
+          {% endfor %}
         </div>
       </div>
-      {% endfor %}
-    </div>
-    {% endif %}
+      {% endif %}
+    {% endfor %}
   </div>
+  {% endif %}
+
+  <div id="toast-container" class="toast-container"></div>
 
   <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.0.2/dist/js/bootstrap.bundle.min.js" integrity="sha384-MrcW6ZMFYlzcLA8Nl+NtUVF0sA7MsXsP1UyJoMp4YLEuNSfAP+JcXn/tWtIaxVXM" crossorigin="anonymous"></script>
+
+  <script>
+    function showToast(message, type = 'success') {
+      const container = document.getElementById('toast-container');
+      const toast = document.createElement('div');
+      toast.className = `toast ${type}`;
+      
+      const icon = type === 'success' ? 'fas fa-check-circle' : 'fas fa-exclamation-circle';
+      toast.innerHTML = `<i class="${icon}"></i><span>${message}</span>`;
+      
+      container.appendChild(toast);
+      
+      setTimeout(() => {
+        toast.classList.add('removing');
+        setTimeout(() => {
+          toast.remove();
+        }, 300);
+      }, 3000);
+    }
+
+    function removeFromWishlist(favId) {
+      if (confirm('Remove from wishlist?')) {
+        fetch('{{ url_for("remove_from_wishlist") }}', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify({
+            favorite_id: favId
+          })
+        })
+        .then(response => response.json())
+        .then(data => {
+          if (data.success) {
+            showToast('Removed from wishlist!', 'success');
+            setTimeout(() => {
+              location.reload();
+            }, 800);
+          } else {
+            showToast(data.message || 'Error removing from wishlist', 'error');
+          }
+        })
+        .catch(error => {
+          console.error('Error:', error);
+          showToast('Error removing from wishlist', 'error');
+        });
+      }
+    }
+  </script>
 </body>
 </html>

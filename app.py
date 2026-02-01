@@ -2,9 +2,13 @@ from asyncio.windows_events import NULL
 from datetime import datetime, timedelta
 from shutil import register_unpack_format
 from flask import Flask,render_template,request,Response,redirect,url_for,flash,session
+import calendar
 import cv2
 import requests
 import os,sys
+import atexit
+
+from streamlit import success
 from refresh import Refresh
 from contextlib import redirect_stderr, redirect_stdout
 import re
@@ -69,51 +73,74 @@ classifier = None
 emotion_labels = ['Angry','Fear','Happy','Neutral', 'Sad', 'Surprise']
 current_emotion = "Neutral"
 
-def generate_frames():
-    global classifier, current_emotion
-    camera = cv2.VideoCapture(0, cv2.CAP_DSHOW)
-    if not camera.isOpened():
-        camera = cv2.VideoCapture(1, cv2.CAP_DSHOW)
-        if not camera.isOpened():
-            print("Error: No camera available.")
-            return
-    try:
-        if classifier is None:
-            from tensorflow.keras.models import load_model # type: ignore
-            from tensorflow.keras.preprocessing.image import img_to_array # type: ignore
-            classifier = load_model(os.path.join(base_dir, 'fer.h5'))
-            print("Model loaded successfully")
-        while True:
-            success, frame = camera.read()
-            if success:
-                frame = cv2.flip(frame, 1)
-                gray = cv2.cvtColor(frame, cv2.COLOR_BGR2GRAY)
-                faces = face_classifier.detectMultiScale(gray, scaleFactor=1.2, minNeighbors=3, minSize=(20, 20), flags=cv2.CASCADE_SCALE_IMAGE)
-                print(f"Faces detected: {len(faces)}")
-                for (x, y, w, h) in faces:
-                    cv2.rectangle(frame, (x, y), (x + w, y + h), (0, 255, 255), 2)
-                    roi_gray = gray[y:y + h, x:x + w]
-                    roi_gray = cv2.resize(roi_gray, (48, 48), interpolation=cv2.INTER_AREA)
+# ================= CAMERA & MODEL SETUP =================
+# Lazy load camera - only open when needed
+camera = None
 
-                    if np.sum([roi_gray]) != 0:
-                        roi = roi_gray.astype('float') / 255.0
-                        roi = img_to_array(roi)
-                        roi = np.expand_dims(roi, axis=0)
-                        prediction = classifier.predict(roi)[0]
-                        emotion = emotion_labels[prediction.argmax()]
-                        current_emotion = emotion
-                        label_position = (x, y)
-                        cv2.putText(frame, emotion, label_position, cv2.FONT_HERSHEY_SIMPLEX, 1, (0, 255, 0), 2)
-                        print(emotion)
-            else:
-                frame = np.zeros((480, 640, 3), dtype=np.uint8)
-                cv2.putText(frame, "Camera not available", (50, 240), cv2.FONT_HERSHEY_SIMPLEX, 1, (255, 255, 255), 2)
-            
-            ret, buffer = cv2.imencode('.jpg', frame)
-            frame = buffer.tobytes()
-            yield (b'--frame\r\n' b'Content-Type: image/jpeg\r\n\r\n' + frame + b'\r\n\r\n')
-    finally:
-        camera.release()
+from tensorflow.keras.models import load_model # type: ignore
+from tensorflow.keras.preprocessing.image import img_to_array # type: ignore
+
+classifier = load_model(os.path.join(base_dir, 'fer.h5'))
+print("✅ Emotion model loaded")
+
+emotion_labels = ['Angry', 'Fear', 'Happy', 'Neutral', 'Sad', 'Surprise']
+current_emotion = "Neutral"
+
+def init_camera():
+    global camera
+    if camera is None:
+        try:
+            camera = cv2.VideoCapture(0, cv2.CAP_DSHOW)
+            if not camera.isOpened():
+                camera = cv2.VideoCapture(1, cv2.CAP_DSHOW)
+            if not camera.isOpened():
+                print("⚠️ Warning: Could not open webcam")
+                return False
+            print("✅ Webcam opened successfully")
+            return True
+        except Exception as e:
+            print(f"Error opening webcam: {e}")
+            return False
+    return True
+
+def generate_frames():
+    global current_emotion
+
+    while True:
+        success, frame = camera.read()
+        if not success:
+            frame = np.zeros((480, 640, 3), dtype=np.uint8)
+            cv2.putText(frame, "Camera Error", (50, 240),
+                        cv2.FONT_HERSHEY_SIMPLEX, 1, (255, 255, 255), 2)
+        else:
+            frame = cv2.flip(frame, 1)
+            gray = cv2.cvtColor(frame, cv2.COLOR_BGR2GRAY)
+
+            faces = face_classifier.detectMultiScale(
+                gray, scaleFactor=1.2, minNeighbors=3, minSize=(20, 20)
+            )
+
+            for (x, y, w, h) in faces:
+                roi_gray = gray[y:y+h, x:x+w]
+                roi_gray = cv2.resize(roi_gray, (48, 48))
+
+                roi = roi_gray.astype("float") / 255.0
+                roi = img_to_array(roi)
+                roi = np.expand_dims(roi, axis=0)
+
+                prediction = classifier.predict(roi, verbose=0)[0]
+                emotion = emotion_labels[prediction.argmax()]
+                current_emotion = emotion
+
+                cv2.rectangle(frame, (x, y), (x+w, y+h), (0,255,255), 2)
+                cv2.putText(frame, emotion, (x, y-10),
+                            cv2.FONT_HERSHEY_SIMPLEX, 0.9, (0,255,0), 2)
+
+        ret, buffer = cv2.imencode('.jpg', frame)
+        frame = buffer.tobytes()
+
+        yield (b'--frame\r\n'
+               b'Content-Type: image/jpeg\r\n\r\n' + frame + b'\r\n')
 
 
 @app.route('/')
@@ -145,7 +172,7 @@ def login_page():
             user.set_password(password)
             db.session.add(user)
             db.session.commit()
-            flash('Account created successfully. Please log in.')
+            flash('Account created successfully. Please log in.','success')
             return redirect(url_for('login_page'))
         else:
             # Login
@@ -200,6 +227,112 @@ def history():
     cal = calendar.monthcalendar(year, month)
     return render_template('history.html', username=user.username, cal=cal, emotion_dict=emotion_dict, month_name=calendar.month_name[month], year=year)
 
+
+@app.route('/history_data')
+def history_data():
+    """Return calendar matrix and emotion mapping for a given month/year for the current user."""
+    if 'user_id' not in session:
+        return {'success': False, 'message': 'Not logged in'}, 401
+
+    # parse query params
+    try:
+        month = int(request.args.get('month', datetime.now().month))
+        year = int(request.args.get('year', datetime.now().year))
+    except ValueError:
+        return {'success': False, 'message': 'Invalid month or year'}, 400
+
+    # build calendar matrix
+    cal = calendar.monthcalendar(year, month)
+
+    # fetch emotions for this user & month
+    start_date = datetime(year, month, 1).date()
+    end_date = (start_date + timedelta(days=31)).replace(day=1) - timedelta(days=1)
+    emotions = EmotionHistory.query.filter(
+        EmotionHistory.user_id == session['user_id'],
+        EmotionHistory.date >= start_date,
+        EmotionHistory.date <= end_date
+    ).all()
+
+    # build mapping day -> most recent emotion (for quick emoji display)
+    emotion_dict = {}
+    # build mapping day -> counts per emotion
+    day_counts = {}
+    for e in emotions:
+        d = e.date.day
+        emotion_dict[d] = e.emotion  # last one wins for quick icon
+        if d not in day_counts:
+            day_counts[d] = {}
+        day_counts[d][e.emotion] = day_counts[d].get(e.emotion, 0) + 1
+
+    # compute monthly distribution (total counts)
+    distribution = {}
+    for dcounts in day_counts.values():
+        for emo, cnt in dcounts.items():
+            distribution[emo] = distribution.get(emo, 0) + cnt
+
+    return {
+        'success': True,
+        'cal': cal,
+        'month_name': calendar.month_name[month],
+        'year': year,
+        'emotion_dict': emotion_dict,
+        'day_counts': day_counts,
+        'distribution': distribution
+    }
+
+@app.route('/add_to_wishlist', methods=['POST'])
+def add_to_wishlist():
+    if 'user_id' not in session:
+        return {'success': False, 'message': 'Not logged in'}, 401
+    
+    data = request.get_json()
+    item_id = data.get('item_id')
+    emotion = data.get('emotion')
+    item_type = data.get('type', 'music')
+    
+    # Check if already in wishlist
+    existing = Favorite.query.filter_by(
+        user_id=session['user_id'],
+        item_id=item_id,
+        type=item_type
+    ).first()
+    
+    if existing:
+        return {'success': False, 'message': 'Already in wishlist'}, 400
+    
+    # Add to wishlist
+    favorite = Favorite(
+        user_id=session['user_id'],
+        type=item_type,
+        item_id=item_id,
+        emotion=emotion
+    )
+    db.session.add(favorite)
+    db.session.commit()
+    
+    return {'success': True, 'message': 'Added to wishlist'}
+
+@app.route('/remove_from_wishlist', methods=['POST'])
+def remove_from_wishlist():
+    if 'user_id' not in session:
+        return {'success': False, 'message': 'Not logged in'}, 401
+    
+    data = request.get_json()
+    favorite_id = data.get('favorite_id')
+    
+    favorite = Favorite.query.filter_by(
+        id=favorite_id,
+        user_id=session['user_id']
+    ).first()
+    
+    if not favorite:
+        return {'success': False, 'message': 'Favorite not found'}, 404
+    
+    db.session.delete(favorite)
+    db.session.commit()
+    
+    return {'success': True, 'message': 'Removed from wishlist'}
+
 @app.route('/favorites')
 def favorites():
     if 'user_id' not in session:
@@ -212,8 +345,16 @@ def favorites():
 def video():
     if 'user_id' not in session:
         return redirect(url_for('login_page'))
-    print("Video route called")
-    return Response(generate_frames(),mimetype='multipart/x-mixed-replace; boundary=frame')
+    
+    # Initialize camera only when this route is accessed
+    if not init_camera():
+        return "Error: Could not open webcam", 500
+
+    return Response(
+        generate_frames(),
+        mimetype='multipart/x-mixed-replace; boundary=frame'
+    )
+
 
 @app.route('/callback')
 def callback():
@@ -354,16 +495,24 @@ def playlistmanager():
             music_ids.append(music['track']['id'])
         # print(music_ids)
 
-        return render_template('music.html', input=input, music_ids=music_ids)
+        # get user's existing music favorites so UI can reflect added state
+        user_favs = Favorite.query.filter_by(user_id=session['user_id'], type='music').all()
+        fav_item_ids = [f.item_id for f in user_favs]
+
+        return render_template('music.html', input=input, music_ids=music_ids, favorites=fav_item_ids)
             
                                                                                  
-             
-
-
-
-    
+# Clean up on exit
+@atexit.register
+def cleanup():
+    global camera
+    if camera is not None and camera.isOpened():
+        camera.release()
+    cv2.destroyAllWindows()
+            
 
 if __name__ == '__main__':
     with app.app_context():
         db.create_all()
-    app.run(debug=True)
+
+    app.run(debug=False, threaded=True)

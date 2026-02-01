@@ -6,8 +6,8 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.0.2/dist/css/bootstrap.min.css" rel="stylesheet" integrity="sha384-EVSTQN3/azprG1Anm3QDgpJLIm9Nao0Yz1ztcQTwFspd3yD65VohhpuuCOmLASjC" crossorigin="anonymous">
   <link rel="stylesheet" href="../static/main.css">
-  <title>Mood History</title>
-  <link rel="shortcut icon" type="image/png" href="../static/fev1M1.png">
+  <title>Emusify</title>
+  <link rel="shortcut icon" type="image/png" href="../static/logo2.png">
 </head>
 <body class="index">
   <nav id="navbar" class="navbar navbar-expand-lg navbar-dark">
@@ -16,18 +16,16 @@
     </div>
 
     <div class="p">
-      <h1>Mood Calendar</h1>
+      <h1><i class="fas fa-calendar"></i> Mood Calendar</h1>
     </div>
 
     <div class="ms-auto d-flex align-items-center">
-      <span class="text-white me-3">Welcome, {{ username }}!</span>
       <div class="dropdown">
         <button class="btn btn-outline-light dropdown-toggle" type="button" id="profileDropdown" data-bs-toggle="dropdown" aria-expanded="false">
-          <i class="fas fa-user-circle"></i>
+          <i class="fas fa-user-circle"></i> {{ username }}
         </button>
         <ul class="dropdown-menu dropdown-menu-end" aria-labelledby="profileDropdown">
-          <li><span class="dropdown-item-text">{{ username }}</span></li>
-          <li><hr class="dropdown-divider"></li>
+          <li><a class="dropdown-item" href="{{ url_for('main') }}"><i class="fas fa-home"></i> Home</a></li>
           <li><a class="dropdown-item" href="{{ url_for('index') }}"><i class="fas fa-camera"></i> Detection</a></li>
           <li><a class="dropdown-item" href="{{ url_for('favorites') }}"><i class="fas fa-heart"></i> Favorites</a></li>
           <li><hr class="dropdown-divider"></li>
@@ -38,34 +36,321 @@
   </nav>
 
   <div class="container mt-5">
-    <h2 class="text-center mb-4">{{ month_name }} {{ year }}</h2>
-    <div class="calendar">
-      <div class="row">
-        <div class="col">Sun</div>
-        <div class="col">Mon</div>
-        <div class="col">Tue</div>
-        <div class="col">Wed</div>
-        <div class="col">Thu</div>
-        <div class="col">Fri</div>
-        <div class="col">Sat</div>
-      </div>
-      {% for week in cal %}
-      <div class="row">
-        {% for day in week %}
-        <div class="col day">
-          {% if day != 0 %}
-          <div class="day-number">{{ day }}</div>
-          {% if day in emotion_dict %}
-          <div class="emoji">{{ emotion_dict[day] | emotion_to_emoji }}</div>
-          {% endif %}
-          {% endif %}
+    <div class="row">
+      <div class="col-md-7">
+        <div class="card p-4">
+          <div class="d-flex justify-content-between align-items-center mb-3">
+            <div>
+              <button id="prevMonth" class="btn btn-sm btn-outline-secondary">&lt;</button>
+              <button id="nextMonth" class="btn btn-sm btn-outline-secondary">&gt;</button>
+            </div>
+            <div class="text-center">
+              <h4 id="calendarTitle" class="mb-0">{{ month_name }} {{ year }}</h4>
+            </div>
+            <div>
+              <select id="monthSelect" class="form-select form-select-sm d-inline-block" style="width: auto;"></select>
+              <input id="yearInput" type="number" class="form-control form-control-sm d-inline-block" style="width: 90px;" />
+            </div>
+          </div>
+
+          <div class="calendar-grid">
+            <div class="row header">
+              <div>Sun</div>
+              <div>Mon</div>
+              <div>Tue</div>
+              <div>Wed</div>
+              <div>Thu</div>
+              <div>Fri</div>
+              <div>Sat</div>
+            </div>
+            <div id="calendarBody"></div>
+          </div>
         </div>
-        {% endfor %}
       </div>
-      {% endfor %}
+
+      <div class="col-md-5">
+        <div class="card p-4">
+          <h5 class="mb-3">Emotion Distribution</h5>
+          <canvas id="emotionChart" width="400" height="300"></canvas>
+        </div>
+      </div>
     </div>
   </div>
-
   <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.0.2/dist/js/bootstrap.bundle.min.js" integrity="sha384-MrcW6ZMFYlzcLA8Nl+NtUVF0sA7MsXsP1UyJoMp4YLEuNSfAP+JcXn/tWtIaxVXM" crossorigin="anonymous"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+
+  <style>
+    .calendar-grid {
+      display: flex;
+      flex-direction: column;
+      gap: 0;
+    }
+    .calendar-grid .row {
+      display: grid;
+      grid-template-columns: repeat(7, 1fr);
+      gap: 8px;
+      margin: 0;
+    }
+    .calendar-grid .row.header {
+      gap: 8px;
+      margin-bottom: 8px;
+    }
+    .calendar-grid .row.header div {
+      text-align: center;
+      font-weight: 600;
+      color: #666;
+      font-size: 13px;
+      padding: 8px 0;
+    }
+    .calendar-day {
+      aspect-ratio: 1;
+      border-radius: 12px;
+      padding: 10px;
+      cursor: pointer;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      position: relative;
+      transition: all 0.2s ease;
+      border: 2px solid transparent;
+      min-height: 100px;
+    }
+    .calendar-day:hover {
+      transform: translateY(-2px);
+      box-shadow: 0 4px 12px rgba(0,0,0,0.15);
+    }
+    .calendar-day.empty {
+      background: transparent;
+      cursor: default;
+      border: none;
+    }
+    .calendar-day.empty:hover {
+      transform: none;
+      box-shadow: none;
+    }
+    .calendar-day .day-number {
+      font-weight: 700;
+      font-size: 16px;
+      color: #333;
+      z-index: 2;
+    }
+    .calendar-day .emoji {
+      font-size: 28px;
+      margin-top: 4px;
+    }
+    .calendar-day.selected {
+      border: 2px solid #2196f3;
+      box-shadow: 0 6px 20px rgba(33,150,243,0.4);
+    }
+  </style>
+
+  <script>
+    const monthNames = ["January","February","March","April","May","June","July","August","September","October","November","December"];
+
+    // initialize month select
+    const monthSelect = document.getElementById('monthSelect');
+    monthNames.forEach((m, i) => {
+      const opt = document.createElement('option'); opt.value = i+1; opt.text = m; monthSelect.appendChild(opt);
+    });
+
+    const yearInput = document.getElementById('yearInput');
+    const calendarTitle = document.getElementById('calendarTitle');
+    const calendarBody = document.getElementById('calendarBody');
+    const prevBtn = document.getElementById('prevMonth');
+    const nextBtn = document.getElementById('nextMonth');
+
+    // chart setup
+    const ctx = document.getElementById('emotionChart').getContext('2d');
+    let emotionChart = new Chart(ctx, {
+      type: 'doughnut',
+      data: { labels: [], datasets: [{ data: [], backgroundColor: ['#4caf50','#2196f3','#f44336','#9e9e9e','#ffc107','#9c27b0'] }] },
+      options: {
+        maintainAspectRatio: false,
+        responsive: true,
+        plugins: {
+          title: {
+            display: true,
+            text: 'Emotion Distribution'
+          },
+          legend: {
+            position: 'bottom'
+          }
+        }
+      }
+    });
+
+    // helper to fetch data for month/year
+    async function fetchHistory(month, year) {
+      const res = await fetch(`/history_data?month=${month}&year=${year}`);
+      return res.json();
+    }
+
+    // render calendar matrix returned from server
+    function renderCalendar(cal, emotion_dict, day_counts) {
+      calendarBody.innerHTML = '';
+      const colorMap = { 'Happy':'#4caf50','Sad':'#2196f3','Angry':'#f44336','Neutral':'#9e9e9e','Surprise':'#ffc107','Fear':'#9c27b0' };
+      cal.forEach(week => {
+        const row = document.createElement('div'); row.className = 'row';
+        week.forEach(day => {
+          if (day === 0) {
+            const d = document.createElement('div'); d.className = 'calendar-day empty'; d.innerHTML = ''; row.appendChild(d);
+          } else {
+            const d = document.createElement('div'); d.className = 'calendar-day'; d.setAttribute('data-day', day);
+            const daynum = document.createElement('div'); daynum.className = 'day-number'; daynum.textContent = day; d.appendChild(daynum);
+            
+            // Get counts for this day
+            const counts = day_counts && day_counts[day] ? day_counts[day] : null;
+            
+            if (counts) {
+              // Create colorful gradient background from all emotions
+              const total = Object.values(counts).reduce((a,b)=>a+b,0);
+              const slices = [];
+              let offset = 0;
+              
+              // Sort emotions by count (descending) for consistent ordering
+              const sortedEmotions = Object.entries(counts).sort((a,b)=>b[1]-a[1]);
+              sortedEmotions.forEach(([emo, cnt]) => {
+                const pct = (cnt/total)*100;
+                if (pct > 0) {
+                  const color = colorMap[emo] || '#cccccc';
+                  slices.push(`${color} ${offset}% ${offset + pct}%`);
+                  offset += pct;
+                }
+              });
+              
+              if (slices.length) {
+                d.style.background = `linear-gradient(135deg, ${slices.join(',')})`;
+              }
+              
+              // Show emoji of most frequent emotion
+              const mostEmotion = sortedEmotions[0][0];
+              const e = document.createElement('div'); e.className = 'emoji'; e.textContent = (function(em){
+                return {'Happy':'😊','Sad':'😢','Angry':'😠','Neutral':'😐','Surprise':'😲','Fear':'😨'}[em] || '❓';
+              })(mostEmotion);
+              d.appendChild(e);
+            } else if (emotion_dict && emotion_dict[day]) {
+              const emo = emotion_dict[day];
+              d.style.background = colorMap[emo] || '#e0e0e0';
+              const e = document.createElement('div'); e.className = 'emoji'; e.textContent = (function(em){
+                return {'Happy':'😊','Sad':'😢','Angry':'😠','Neutral':'😐','Surprise':'😲','Fear':'😨'}[em] || '❓';
+              })(emo);
+              d.appendChild(e);
+            } else {
+              d.style.background = '#f5f5f5';
+            }
+            
+            // Click handler - update chart to show this day's distribution with all emotions
+            d.addEventListener('click', () => {
+              document.querySelectorAll('.calendar-day.selected').forEach(x => x.classList.remove('selected'));
+              d.classList.add('selected');
+              // Show all emotions for this day as percentage
+              if (day_counts && day_counts[day]) {
+                updateChartWithPercent(day_counts[day], day);
+              } else {
+                updateChartWithPercent({}, day);
+              }
+            });
+            row.appendChild(d);
+          }
+        });
+        calendarBody.appendChild(row);
+      });
+    }
+
+    function updateChart(distribution) {
+      const labels = Object.keys(distribution);
+      const data = labels.map(l => distribution[l]);
+      emotionChart.data.labels = labels;
+      emotionChart.data.datasets[0].data = data;
+      emotionChart.update();
+    }
+
+    // update chart with percentage values for a single day showing all emotions
+    function updateChartWithPercent(counts, day) {
+      const colorMap = { 'Happy':'#4caf50','Sad':'#2196f3','Angry':'#f44336','Neutral':'#9e9e9e','Surprise':'#ffc107','Fear':'#9c27b0' };
+      const labels = Object.keys(counts).sort();
+      const total = labels.reduce((s,k)=>s+counts[k],0) || 0;
+      const percentages = labels.map(l => total ? (counts[l]/total)*100 : 0);
+      const data = labels.map((l,i) => percentages[i]);
+      emotionChart.data.labels = labels.map((l,i) => `${l} (${Math.round(percentages[i])}%)`);
+      emotionChart.data.datasets[0].data = data;
+      emotionChart.data.datasets[0].backgroundColor = labels.map(l => colorMap[l] || '#cccccc');
+      emotionChart.options.plugins.title.text = day ? `Day ${day} - Emotion Distribution` : 'Emotion Distribution';
+      emotionChart.update();
+    }
+
+    // initial load using server-provided values
+    (async function init() {
+      const startMonth = {{ month_name|tojson }} ? monthNames.indexOf({{ month_name|tojson }})+1 : new Date().getMonth()+1;
+      const startYear = {{ year }};
+      monthSelect.value = startMonth;
+      yearInput.value = startYear;
+      calendarTitle.textContent = `${monthNames[startMonth-1]} ${startYear}`;
+
+      const data = await fetchHistory(startMonth, startYear);
+      if (data.success) {
+        renderCalendar(data.cal, data.emotion_dict, data.day_counts || {});
+        // pick a day to show by default: today or first day with data
+        const now = new Date();
+        let defaultDay = null;
+        if (now.getMonth()+1 === parseInt(monthSelect.value) && now.getFullYear() === parseInt(yearInput.value)) defaultDay = now.getDate();
+        if (!defaultDay) {
+          const days = Object.keys(data.day_counts || {});
+          if (days.length) defaultDay = parseInt(days[0]);
+        }
+        if (defaultDay && data.day_counts && data.day_counts[defaultDay]) {
+          updateChartWithPercent(data.day_counts[defaultDay]);
+          // mark selected day
+          const dayElems = Array.from(document.querySelectorAll('.calendar-day'));
+          dayElems.forEach(de => { if (de.querySelector('.day-number') && parseInt(de.querySelector('.day-number').textContent)===defaultDay) de.classList.add('selected'); });
+        } else {
+          // fallback to monthly distribution (percentages)
+          updateChart(data.distribution || {});
+        }
+      }
+    })();
+
+    // navigation handlers
+    prevBtn.addEventListener('click', async () => {
+      let m = parseInt(monthSelect.value), y = parseInt(yearInput.value);
+      m--; if (m < 1) { m = 12; y--; }
+      monthSelect.value = m; yearInput.value = y; calendarTitle.textContent = `${monthNames[m-1]} ${y}`;
+      const data = await fetchHistory(m, y); if (data.success) { renderCalendar(data.cal, data.emotion_dict, data.day_counts || {}); updateChart(data.distribution || {}); }
+    });
+    nextBtn.addEventListener('click', async () => {
+      let m = parseInt(monthSelect.value), y = parseInt(yearInput.value);
+      m++; if (m > 12) { m = 1; y++; }
+      monthSelect.value = m; yearInput.value = y; calendarTitle.textContent = `${monthNames[m-1]} ${y}`;
+      const data = await fetchHistory(m, y); if (data.success) { renderCalendar(data.cal, data.emotion_dict, data.day_counts || {}); updateChart(data.distribution || {}); }
+    });
+
+    monthSelect.addEventListener('change', async () => {
+      const m = parseInt(monthSelect.value), y = parseInt(yearInput.value);
+      calendarTitle.textContent = `${monthNames[m-1]} ${y}`;
+      const data = await fetchHistory(m, y); if (data.success) { renderCalendar(data.cal, data.emotion_dict, data.day_counts || {}); updateChart(data.distribution || {}); }
+    });
+
+    // poll for live updates every 6 seconds
+    setInterval(async () => {
+      const m = parseInt(monthSelect.value), y = parseInt(yearInput.value);
+      const data = await fetchHistory(m, y);
+      if (data.success) {
+        renderCalendar(data.cal, data.emotion_dict, data.day_counts || {});
+        // if a day is selected, update its chart
+        const sel = document.querySelector('.calendar-day.selected');
+        if (sel && sel.querySelector('.day-number')) {
+          const day = parseInt(sel.querySelector('.day-number').textContent);
+          if (data.day_counts && data.day_counts[day]) updateChartWithPercent(data.day_counts[day]);
+        }
+      }
+    }, 6000);
+
+    yearInput.addEventListener('change', async () => {
+      const m = parseInt(monthSelect.value), y = parseInt(yearInput.value);
+      calendarTitle.textContent = `${monthNames[m-1]} ${y}`;
+      const data = await fetchHistory(m, y); if (data.success) { renderCalendar(data.cal, data.emotion_dict); updateChart(data.distribution || {}); }
+    });
+  </script>
 </body>
 </html>
