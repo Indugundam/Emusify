@@ -27,6 +27,7 @@ coverage.xml
 .pytest_cache
 .hypothesis
 
+
 # IDE files
 .vscode/
 .idea/

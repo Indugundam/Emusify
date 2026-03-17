@@ -105,7 +105,12 @@ def init_camera():
 
 def generate_frames():
     global current_emotion
-
+    import time
+    stable_emotion = None
+    stable_start_time = None
+    last_emotion = None
+    stability_duration = 20  # seconds
+    emotion_counts = {label: 0 for label in emotion_labels}
     while True:
         success, frame = camera.read()
         if not success:
@@ -115,30 +120,33 @@ def generate_frames():
         else:
             frame = cv2.flip(frame, 1)
             gray = cv2.cvtColor(frame, cv2.COLOR_BGR2GRAY)
-
             faces = face_classifier.detectMultiScale(
                 gray, scaleFactor=1.2, minNeighbors=3, minSize=(20, 20)
             )
-
             for (x, y, w, h) in faces:
                 roi_gray = gray[y:y+h, x:x+w]
                 roi_gray = cv2.resize(roi_gray, (48, 48))
-
                 roi = roi_gray.astype("float") / 255.0
                 roi = img_to_array(roi)
                 roi = np.expand_dims(roi, axis=0)
-
                 prediction = classifier.predict(roi, verbose=0)[0]
                 emotion = emotion_labels[prediction.argmax()]
                 current_emotion = emotion
-
+                emotion_counts[emotion] += 1
                 cv2.rectangle(frame, (x, y), (x+w, y+h), (0,255,255), 2)
                 cv2.putText(frame, emotion, (x, y-10),
                             cv2.FONT_HERSHEY_SIMPLEX, 0.9, (0,255,0), 2)
-
+                # Stability check
+                if last_emotion != emotion:
+                    stable_start_time = time.time()
+                    last_emotion = emotion
+                elif stable_start_time and (time.time() - stable_start_time >= stability_duration):
+                    stable_emotion = emotion
+                    # Save stable emotion to DB or history here
+                    # ...existing code for DB save...
+                    stable_start_time = None  # Reset after saving
         ret, buffer = cv2.imencode('.jpg', frame)
         frame = buffer.tobytes()
-
         yield (b'--frame\r\n'
                b'Content-Type: image/jpeg\r\n\r\n' + frame + b'\r\n')
 
@@ -226,6 +234,21 @@ def history():
     import calendar
     cal = calendar.monthcalendar(year, month)
     return render_template('history.html', username=user.username, cal=cal, emotion_dict=emotion_dict, month_name=calendar.month_name[month], year=year)
+
+
+@app.route('/clear_history', methods=['POST'])
+def clear_history():
+    """Clear all emotion history for the current user."""
+    if 'user_id' not in session:
+        return {'success': False, 'message': 'Not logged in'}, 401
+    
+    try:
+        EmotionHistory.query.filter_by(user_id=session['user_id']).delete()
+        db.session.commit()
+        return {'success': True, 'message': 'History cleared'}
+    except Exception as e:
+        db.session.rollback()
+        return {'success': False, 'message': str(e)}, 500
 
 
 @app.route('/history_data')
@@ -371,8 +394,12 @@ def callback():
         response = requests.post(token_url, data=data, headers=headers)
         tokens = response.json()
         if "refresh_token" in tokens:
+            print("Spotify authorization successful")
             refresh_token = tokens["refresh_token"]
             access_token = tokens["access_token"]
+            print("Refresh token:", refresh_token)
+            print("Access token:", access_token)
+            print("Base64 credentials:", credentials)
             base_64 = credentials
             # Get user ID
             user_response = requests.get("https://api.spotify.com/v1/me", headers={"Authorization": f"Bearer {access_token}"})
@@ -402,15 +429,10 @@ def playlistmanager():
     print("option is "+option)
     input = current_emotion
     print(input)
-    # Save emotion to history
+    # Save emotion to history (allow multiple captures per day)
     today = datetime.today().date()
-    existing = EmotionHistory.query.filter_by(user_id=session['user_id'], date=today).first()
-    if existing:
-        existing.emotion = input
-        existing.timestamp = datetime.utcnow()
-    else:
-        new_entry = EmotionHistory(user_id=session['user_id'], emotion=input, date=today)
-        db.session.add(new_entry)
+    new_entry = EmotionHistory(user_id=session['user_id'], emotion=input, date=today)
+    db.session.add(new_entry)
     db.session.commit()
     ###playlist selection###
     if input=='Happy':
@@ -475,31 +497,58 @@ def playlistmanager():
     else:
         ########## Spotify Code ##########
         user_id = secret.user_id
+
         print("refreshing token")
         refreshCaller = Refresh()
         spotify_token = refreshCaller.refresh()
-        print(spotify_token)
-        query = "https://api.spotify.com/v1/playlists/{}/tracks".format(playlist_id)
-        response = requests.get(query,
-                                headers={"Content-Type": "application/json",
-                                         "Authorization": "Bearer {}".format(spotify_token)})
+
+        print("Spotify Token:", spotify_token)
+
+        query = f"https://api.spotify.com/v1/playlists/{playlist_id}/items"
+
+        response = requests.get(
+            query,
+            headers={
+                "Content-Type": "application/json",
+                "Authorization": f"Bearer {spotify_token}"
+            }
+        )
+
         if response.status_code != 200:
             return Response(f"Spotify API error: {response.status_code} - {response.text}")
+
         response_json = response.json()
+
+        # Debug (optional)
+        print("Spotify Response:", response_json)
+
         if 'items' not in response_json:
             return Response(f"Unexpected Spotify response: {response_json}")
-        response_json = response_json['items']
-        # print(response_json)
-        music_ids = []
-        for music in response_json:
-            music_ids.append(music['track']['id'])
-        # print(music_ids)
 
-        # get user's existing music favorites so UI can reflect added state
-        user_favs = Favorite.query.filter_by(user_id=session['user_id'], type='music').all()
+        tracks = response_json['items']
+
+        music_ids = []
+
+        for music in tracks:
+            if music.get('item') and music['item'].get('id'):
+                music_ids.append(music['item']['id'])
+
+        print("Music IDs:", music_ids)
+
+        # get user's existing music favorites
+        user_favs = Favorite.query.filter_by(
+            user_id=session['user_id'],
+            type='music'
+        ).all()
+
         fav_item_ids = [f.item_id for f in user_favs]
 
-        return render_template('music.html', input=input, music_ids=music_ids, favorites=fav_item_ids)
+        return render_template(
+            'music.html',
+            input=input,
+            music_ids=music_ids,
+            favorites=fav_item_ids
+        )
             
                                                                                  
 # Clean up on exit
