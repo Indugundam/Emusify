@@ -14,26 +14,42 @@
             position: relative;
             display: inline-block;
             width: 30%;
-            padding: 1rem 1rem;
+            padding: 12px;
+            background: rgba(255, 255, 255, 0.06);
+            border: 1px solid rgba(255, 255, 255, 0.08);
+            border-radius: 14px;
+            box-shadow: 0 10px 30px rgba(0, 0, 0, 0.25);
+        }
+        .song-container iframe {
+            border-radius: 10px;
         }
         .wishlist-btn {
             position: absolute;
-            top: 15px;
-            right: 15px;
-            background: none;
-            border: none;
+            top: 12px;
+            right: 12px;
+            background: rgba(0, 0, 0, 0.35);
+            border: 1px solid rgba(255, 255, 255, 0.2);
+            border-radius: 999px;
             cursor: pointer;
-            font-size: 28px;
+            font-size: 20px;
             z-index: 10;
-            transition: all 0.3s ease;
-            color: #ccc;
-            padding: 5px;
+            transition: all 0.2s ease;
+            color: #e0e0e0;
+            padding: 6px 10px;
         }
         .wishlist-btn:hover {
-            transform: scale(1.2);
+            transform: scale(1.05);
         }
         .wishlist-btn.added {
-            color: #ff1744;
+            color: #ff4d6d;
+            border-color: rgba(255, 77, 109, 0.5);
+            background: rgba(255, 77, 109, 0.15);
+        }
+        @media (max-width: 992px) {
+            .song-container { width: 48%; }
+        }
+        @media (max-width: 600px) {
+            .song-container { width: 100%; }
         }
 
         /* Toast Notification Styles */
@@ -98,7 +114,15 @@
     </div>
 
     <div class="p">
-      <h1><i class="fas fa-music"></i> TOP 10 {{input}} Songs</h1>
+    {% set valid_emotions = ['Angry','Fear','Happy','Neutral','Sad','Surprise'] %}
+    {% set display_emotion = input if input in valid_emotions else 'Recommended' %}
+    <h1>
+        <i class="fas fa-music"></i>
+        {{ display_emotion }} Songs Collection
+        {% if language %}
+        <span style="font-size: 0.7em; opacity: 0.85;">({{ language|title }})</span>
+        {% endif %}
+    </h1>
     </div>
 
     <div class="ms-auto d-flex align-items-center">
@@ -123,11 +147,11 @@
         {% for id in music_ids%} 
         <div class="song-container">
             {% if id in favs %}
-            <button class="wishlist-btn added" onclick="addToWishlist('{{ id }}', '{{ input }}')" title="Added to Wishlist">
+            <button class="wishlist-btn added" onclick="addToWishlist(this, '{{ id }}', '{{ input }}')" title="Added to Wishlist">
                 <i class="fas fa-heart"></i>
             </button>
             {% else %}
-            <button class="wishlist-btn" onclick="addToWishlist('{{ id }}', '{{ input }}')" title="Add to Wishlist">
+            <button class="wishlist-btn" onclick="addToWishlist(this, '{{ id }}', '{{ input }}')" title="Add to Wishlist">
                 <i class="far fa-heart"></i>
             </button>
             {% endif %}
@@ -140,6 +164,9 @@
 
     <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.0.2/dist/js/bootstrap.bundle.min.js" integrity="sha384-MrcW6ZMFYlzcLA8Nl+NtUVF0sA7MsXsP1UyJoMp4YLEuNSfAP+JcXn/tWtIaxVXM" crossorigin="anonymous"></script>
     <script>
+        const TOAST_DISPLAY_MS = 12000;
+        const TOAST_REMOVE_MS = 400;
+
         function showToast(message, type = 'success') {
             const container = document.getElementById('toast-container');
             const toast = document.createElement('div');
@@ -154,12 +181,11 @@
                 toast.classList.add('removing');
                 setTimeout(() => {
                     toast.remove();
-                }, 300);
-            }, 3000);
+                }, TOAST_REMOVE_MS);
+            }, TOAST_DISPLAY_MS);
         }
 
-        function addToWishlist(trackId, emotion) {
-            const btn = event.target.closest('.wishlist-btn');
+        function addToWishlist(btn, trackId, emotion) {
             
             fetch('{{ url_for("add_to_wishlist") }}', {
                 method: 'POST',
@@ -177,7 +203,7 @@
                 if (data.success) {
                     btn.classList.add('added');
                     btn.innerHTML = '<i class="fas fa-heart"></i>';
-                    showToast('Song added to wishlist! 💖', 'success');
+                    showToast('Song added to wishlist!', 'success');
                 } else {
                     showToast(data.message || 'Error adding to wishlist', 'error');
                 }
@@ -192,5 +218,3 @@
 </html>
 
     
-
-

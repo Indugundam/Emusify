@@ -1,7 +1,7 @@
 from asyncio.windows_events import NULL
 from datetime import datetime, timedelta
 from shutil import register_unpack_format
-from flask import Flask,render_template,request,Response,redirect,url_for,flash,session
+from flask import Flask,render_template,request,Response,redirect,url_for,flash,session, jsonify
 import calendar
 import cv2
 import requests
@@ -67,6 +67,7 @@ base_dir = os.path.dirname(os.path.abspath(__file__))
 face_classifier = cv2.CascadeClassifier(os.path.join(base_dir, 'haarcascade_frontalface_default.xml'))
 if face_classifier.empty():
     print("Error: Face classifier not loaded.")
+    print('fghj')
 else:
     print("Face classifier loaded successfully.")
 classifier = None
@@ -86,6 +87,38 @@ print("✅ Emotion model loaded")
 emotion_labels = ['Angry', 'Fear', 'Happy', 'Neutral', 'Sad', 'Surprise']
 current_emotion = "Neutral"
 
+
+def _get_spotify_app_token() -> str:
+    """
+    Get a Spotify access token using Client Credentials flow.
+    Used as a fallback for reading public playlists if user-token access fails.
+    """
+    token_url = "https://accounts.spotify.com/api/token"
+    try:
+        auth_header = base64.b64encode(
+            f"{secret.SPOTIFY_CLIENT_ID}:{secret.SPOTIFY_CLIENT_SECRET}".encode()
+        ).decode()
+        resp = requests.post(
+            token_url,
+            data={"grant_type": "client_credentials"},
+            headers={"Authorization": f"Basic {auth_header}"},
+            timeout=10,
+        )
+        if resp.status_code != 200:
+            print(f"Spotify client-credentials auth error: {resp.status_code} - {resp.text}")
+            return ""
+        data = resp.json()
+        return data.get("access_token", "") or ""
+    except Exception as e:
+        print(f"Error getting Spotify app token: {e}")
+        return ""
+
+
+@app.route('/favicon.ico')
+def favicon():
+    """Serve a favicon so the browser doesn't hit a 404 on /favicon.ico."""
+    return redirect(url_for('static', filename='logo2.png'))
+
 def init_camera():
     global camera
     if camera is None:
@@ -103,6 +136,14 @@ def init_camera():
             return False
     return True
 
+def release_camera():
+    global camera
+    try:
+        if camera is not None and camera.isOpened():
+            camera.release()
+    finally:
+        camera = None
+
 def generate_frames():
     global current_emotion
     import time
@@ -111,58 +152,68 @@ def generate_frames():
     last_emotion = None
     stability_duration = 20  # seconds
     emotion_counts = {label: 0 for label in emotion_labels}
-    while True:
-        success, frame = camera.read()
-        if not success:
-            frame = np.zeros((480, 640, 3), dtype=np.uint8)
-            cv2.putText(frame, "Camera Error", (50, 240),
-                        cv2.FONT_HERSHEY_SIMPLEX, 1, (255, 255, 255), 2)
-        else:
-            frame = cv2.flip(frame, 1)
-            gray = cv2.cvtColor(frame, cv2.COLOR_BGR2GRAY)
-            faces = face_classifier.detectMultiScale(
-                gray, scaleFactor=1.2, minNeighbors=3, minSize=(20, 20)
-            )
-            for (x, y, w, h) in faces:
-                roi_gray = gray[y:y+h, x:x+w]
-                roi_gray = cv2.resize(roi_gray, (48, 48))
-                roi = roi_gray.astype("float") / 255.0
-                roi = img_to_array(roi)
-                roi = np.expand_dims(roi, axis=0)
-                prediction = classifier.predict(roi, verbose=0)[0]
-                emotion = emotion_labels[prediction.argmax()]
-                current_emotion = emotion
-                emotion_counts[emotion] += 1
-                cv2.rectangle(frame, (x, y), (x+w, y+h), (0,255,255), 2)
-                cv2.putText(frame, emotion, (x, y-10),
-                            cv2.FONT_HERSHEY_SIMPLEX, 0.9, (0,255,0), 2)
-                # Stability check
-                if last_emotion != emotion:
-                    stable_start_time = time.time()
-                    last_emotion = emotion
-                elif stable_start_time and (time.time() - stable_start_time >= stability_duration):
-                    stable_emotion = emotion
-                    # Save stable emotion to DB or history here
-                    # ...existing code for DB save...
-                    stable_start_time = None  # Reset after saving
-        ret, buffer = cv2.imencode('.jpg', frame)
-        frame = buffer.tobytes()
-        yield (b'--frame\r\n'
-               b'Content-Type: image/jpeg\r\n\r\n' + frame + b'\r\n')
+    try:
+        while True:
+            if camera is None:
+                break
+            success, frame = camera.read()
+            if not success:
+                frame = np.zeros((480, 640, 3), dtype=np.uint8)
+                cv2.putText(frame, "Camera Error", (50, 240),
+                            cv2.FONT_HERSHEY_SIMPLEX, 1, (255, 255, 255), 2)
+            else:
+                frame = cv2.flip(frame, 1)
+                gray = cv2.cvtColor(frame, cv2.COLOR_BGR2GRAY)
+                faces = face_classifier.detectMultiScale(
+                    gray, scaleFactor=1.2, minNeighbors=3, minSize=(20, 20)
+                )
+                for (x, y, w, h) in faces:
+                    roi_gray = gray[y:y+h, x:x+w]
+                    roi_gray = cv2.resize(roi_gray, (48, 48))
+                    roi = roi_gray.astype("float") / 255.0
+                    roi = img_to_array(roi)
+                    roi = np.expand_dims(roi, axis=0)
+                    prediction = classifier.predict(roi, verbose=0)[0]
+                    emotion = emotion_labels[prediction.argmax()]
+                    current_emotion = emotion
+                    emotion_counts[emotion] += 1
+                    cv2.rectangle(frame, (x, y), (x+w, y+h), (0,255,255), 2)
+                    cv2.putText(frame, emotion, (x, y-10),
+                                cv2.FONT_HERSHEY_SIMPLEX, 0.9, (0,255,0), 2)
+                    # Stability check
+                    if last_emotion != emotion:
+                        stable_start_time = time.time()
+                        last_emotion = emotion
+                    elif stable_start_time and (time.time() - stable_start_time >= stability_duration):
+                        stable_emotion = emotion
+                        # Save stable emotion to DB or history here
+                        # ...existing code for DB save...
+                        stable_start_time = None  # Reset after saving
+            ret, buffer = cv2.imencode('.jpg', frame)
+            frame = buffer.tobytes()
+            yield (b'--frame\r\n'
+                   b'Content-Type: image/jpeg\r\n\r\n' + frame + b'\r\n')
+    except GeneratorExit:
+        # Client disconnected (navigated away from detection page).
+        pass
+    finally:
+        # Ensure webcam is released when leaving the detection page.
+        release_camera()
 
 
 @app.route('/')
 def main():
     if 'user_id' not in session:
         return redirect(url_for('login_page'))
-    user = User.query.get(session['user_id'])
+    release_camera()
+    user = db.session.get(User, session['user_id'])
     return render_template('main.html', username=user.username)
 
 @app.route('/index')
 def index():
     if 'user_id' not in session:
         return redirect(url_for('login_page'))
-    user = User.query.get(session['user_id'])
+    user = db.session.get(User, session['user_id'])
     return render_template('index.html', username=user.username)
 
 @app.route('/login', methods=['GET', 'POST'])
@@ -210,13 +261,15 @@ def spotify_login():
 def logout():
     session.pop('user_id', None)
     cv2.destroyAllWindows()
+    release_camera()
     return redirect(url_for('login_page'))
 
 @app.route('/history')
 def history():
     if 'user_id' not in session:
         return redirect(url_for('login_page'))
-    user = User.query.get(session['user_id'])
+    release_camera()
+    user = db.session.get(User, session['user_id'])
     # Get current month
     now = datetime.now()
     year = now.year
@@ -360,7 +413,8 @@ def remove_from_wishlist():
 def favorites():
     if 'user_id' not in session:
         return redirect(url_for('login_page'))
-    user = User.query.get(session['user_id'])
+    release_camera()
+    user = db.session.get(User, session['user_id'])
     favs = Favorite.query.filter_by(user_id=session['user_id']).all()
     return render_template('favorites.html', username=user.username, favorites=favs)
 
@@ -377,6 +431,14 @@ def video():
         generate_frames(),
         mimetype='multipart/x-mixed-replace; boundary=frame'
     )
+
+
+@app.route('/current_emotion')
+def current_emotion_api():
+    """Lightweight API to expose the latest detected emotion for the logged-in user."""
+    if 'user_id' not in session:
+        return jsonify({"emotion": None}), 401
+    return jsonify({"emotion": current_emotion})
 
 
 @app.route('/callback')
@@ -426,84 +488,103 @@ def playlistmanager():
     if request.method != 'POST' or 'btnradio' not in request.form:
         return Response("Invalid request")
     option = request.form['btnradio']
+    language = (request.form.get('language') or 'english').strip().lower()
     print("option is "+option)
     input = current_emotion
     print(input)
+    user = db.session.get(User, session['user_id'])
+    username = user.username if user else ""
     # Save emotion to history (allow multiple captures per day)
     today = datetime.today().date()
     new_entry = EmotionHistory(user_id=session['user_id'], emotion=input, date=today)
     db.session.add(new_entry)
     db.session.commit()
     ###playlist selection###
-    if input=='Happy':
-        if option=="video":
-            playlist_id=secret.happy
-        else:
-            playlist_id=secret.mhappy
-        
-    elif input=='Sad':
-        if option=="video":
-            playlist_id=secret.sad
-        else:
-            playlist_id=secret.msad
-    elif input=='Neutral':
-        if option=="video":
-            playlist_id=secret.neutral
-        else:
-            playlist_id=secret.mneutral
-    elif input=='Angry':
-        if option=="video":
-            playlist_id=secret.angry
-        else:
-            playlist_id=secret.mangry
-    elif input=='Surprise':
-        if option=="video":
-            playlist_id=secret.surprise
-        else:
-            playlist_id=secret.msurprise
-    elif input=='Fear':
-        if option=="video":
-            playlist_id=secret.fear
-        else:            
-            playlist_id=secret.mfear
+    playlist_id = ""
+    if option == "video":
+        playlist_id = (secret.VIDEO_PLAYLIST_IDS.get(language, {}) or {}).get(input, "")
+        # fallback to legacy ids if language-specific id not set yet
+        if not playlist_id:
+            playlist_id = {
+                "Happy": getattr(secret, "happy", ""),
+                "Sad": getattr(secret, "sad", ""),
+                "Neutral": getattr(secret, "neutral", ""),
+                "Angry": getattr(secret, "angry", ""),
+                "Surprise": getattr(secret, "surprise", ""),
+                "Fear": getattr(secret, "fear", ""),
+            }.get(input, "")
     else:
-        return Response("Enter valid keyword")
+        playlist_id = (secret.MUSIC_PLAYLIST_IDS.get(language, {}) or {}).get(input, "")
+        # fallback to legacy ids if language-specific id not set yet
+        if not playlist_id:
+            playlist_id = {
+                "Happy": getattr(secret, "mhappy", ""),
+                "Sad": getattr(secret, "msad", ""),
+                "Neutral": getattr(secret, "mneutral", ""),
+                "Angry": getattr(secret, "mangry", ""),
+                "Surprise": getattr(secret, "msurprise", ""),
+                "Fear": getattr(secret, "mfear", ""),
+            }.get(input, "")
+
+    if not playlist_id:
+        return Response(f"No playlist ID configured for {option} / {language} / {input}")
 
     if option == "video":
         ######### Youtube Code ###########
         search_url = 'https://www.googleapis.com/youtube/v3/playlistItems'
-        search_params = {
-            'key': secret.youtube_key,
-            # 'q':input + 'short movie',
-            'playlistId': playlist_id,
-            'part': 'contentDetails',
-            'maxResults': 10,
-        }
-
-        r = requests.get(search_url, params=search_params)
-        if r.status_code != 200:
-            return Response(f"YouTube API error: {r.status_code} - {r.text}")
-        results = r.json()
-        if 'items' not in results:
-            return Response(f"Unexpected YouTube response: {results}")
-        results = results['items']
-        # print(results)
         video_ids = []
-        for result in results:
-            video_ids.append(result['contentDetails']['videoId'])
-        # print(video_ids)
+        page_token = None
+        while True:
+            search_params = {
+                'key': secret.youtube_key,
+                # 'q':input + 'short movie',
+                'playlistId': playlist_id,
+                'part': 'contentDetails',
+                'maxResults': 50,
+            }
+            if page_token:
+                search_params['pageToken'] = page_token
 
-        return render_template('results.html', input=input, video_ids=video_ids)
+            r = requests.get(search_url, params=search_params)
+            if r.status_code != 200:
+                return Response(f"YouTube API error: {r.status_code} - {r.text}")
+            results = r.json()
+            if 'items' not in results:
+                return Response(f"Unexpected YouTube response: {results}")
+            for result in results['items']:
+                video_ids.append(result['contentDetails']['videoId'])
+
+            page_token = results.get('nextPageToken')
+            if not page_token:
+                break
+
+        ########## Fetch User Favorites (Videos) ##########
+        user_favs = Favorite.query.filter_by(
+            user_id=session['user_id'],
+            type='video'
+        ).all()
+
+        fav_item_ids = [f.item_id for f in user_favs]
+
+        return render_template(
+            'results.html',
+            username=username,
+            input=input,
+            language=language,
+            video_ids=video_ids,
+            favorites=fav_item_ids
+        )
     else:
         ########## Spotify Code ##########
-        user_id = secret.user_id
-
+        # get user's existing music favorites (used regardless of Spotify status)
+######### Code for displaying Videos or Music ##################
         print("refreshing token")
         refreshCaller = Refresh()
         spotify_token = refreshCaller.refresh()
+        print(spotify_token)
+        print("playlist id",playlist_id)
 
-        print("Spotify Token:", spotify_token)
-
+        # ✅ Correct endpoint for playlist items
         query = f"https://api.spotify.com/v1/playlists/{playlist_id}/items"
 
         response = requests.get(
@@ -519,23 +600,21 @@ def playlistmanager():
 
         response_json = response.json()
 
-        # Debug (optional)
-        print("Spotify Response:", response_json)
-
+        # ✅ Check items exist
         if 'items' not in response_json:
             return Response(f"Unexpected Spotify response: {response_json}")
 
         tracks = response_json['items']
 
+        ########## Extract Music IDs ##########
         music_ids = []
 
         for music in tracks:
+            # ✅ Handle null safety
             if music.get('item') and music['item'].get('id'):
                 music_ids.append(music['item']['id'])
 
-        print("Music IDs:", music_ids)
-
-        # get user's existing music favorites
+        ########## Fetch User Favorites ##########
         user_favs = Favorite.query.filter_by(
             user_id=session['user_id'],
             type='music'
@@ -543,11 +622,14 @@ def playlistmanager():
 
         fav_item_ids = [f.item_id for f in user_favs]
 
+        ########## Render Template ##########
         return render_template(
             'music.html',
             input=input,
             music_ids=music_ids,
-            favorites=fav_item_ids
+            favorites=fav_item_ids,
+            username=username,
+            language=language
         )
             
                                                                                  
@@ -555,13 +637,19 @@ def playlistmanager():
 @atexit.register
 def cleanup():
     global camera
-    if camera is not None and camera.isOpened():
-        camera.release()
+    release_camera()
     cv2.destroyAllWindows()
             
 
 if __name__ == '__main__':
     with app.app_context():
         db.create_all()
+
+    # Always start the app at the login page in the browser.
+    try:
+        webbrowser.open('http://127.0.0.1:5000/login')
+    except Exception:
+        # If opening the browser fails (e.g., headless), just run the server.
+        pass
 
     app.run(debug=False, threaded=True)
