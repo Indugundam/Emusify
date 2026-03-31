@@ -1,7 +1,7 @@
 # Secret data related files
-secret.py
-get_spotify_tokens.py
-refresh.py
+# secret.py
+# get_spotify_tokens.py
+# refresh.py
 
 # Python cache and common ignores
 __pycache__/
@@ -38,3 +38,5 @@ coverage.xml
 # OS files
 .DS_Store
 Thumbs.db
+
+fer.h5
