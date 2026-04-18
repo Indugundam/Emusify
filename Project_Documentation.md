@@ -81,6 +81,72 @@ emusify_final/
    ```
    - Access at `http://127.0.0.1:5000/`.
 
+## Execution Process (Runbook)
+
+Use this as the quick, repeatable run sequence for Emusify.
+
+1. **Install dependencies**: `pip install -r requirement.txt`
+1. **Configure keys and playlists**: Set `SPOTIFY_CLIENT_ID`, `SPOTIFY_CLIENT_SECRET`, `SPOTIFY_REDIRECT_URI`, and `YOUTUBE_API_KEY` in `secret.py`, and ensure `VIDEO_PLAYLIST_IDS` and `MUSIC_PLAYLIST_IDS` contain IDs for each emotion and language.
+1. **(Optional) Get Spotify refresh token**: Run `python get_spotify_tokens.py` and follow prompts to update `refresh_token`, `base_64`, and `user_id` in `secret.py`.
+1. **Start the app**: `python app.py`. On first launch, the SQLite DB is created at `instance/users.db`, and the server opens `http://127.0.0.1:5000/login` by default.
+1. **Login or sign up**: New users register on the login page, then log in.
+1. **Detect emotion**: Navigate to **Get Started** (emotion detection) to enable webcam; the app streams frames from `/video` and detects emotion.
+1. **Get recommendations**: Choose **Music** or **Video** and submit; the app fetches playlist items from Spotify/YouTube and renders results.
+
+## Modules and Responsibilities
+
+- `app.py`: Flask app initialization, routes, and session handling; SQLAlchemy models (`User`, `EmotionHistory`, `Favorite`); camera lifecycle, frame processing, and emotion inference; Spotify and YouTube integrations for recommendations.
+- `refresh.py`: Spotify access token refresh using stored `refresh_token`.
+- `get_spotify_tokens.py`: One-time OAuth flow to obtain Spotify `refresh_token` and `user_id`.
+- `secret.py`: API keys, OAuth config, and playlist ID mappings; language/emotion playlist dictionaries used at runtime.
+- `fer.h5`: Pre-trained Keras emotion recognition model.
+- `haarcascade_frontalface_default.xml`: OpenCV Haar cascade for face detection.
+- `templates/`: HTML views for login, main landing, detection, and results pages.
+- `static/`: CSS, images, and UI assets.
+- `instance/users.db`: SQLite database created on first run for users, history, favorites.
+
+## Navigation and Routes
+
+- `/login`:
+  - Login + sign-up page. Default landing page on startup.
+- `/`:
+  - Main landing page after login (welcome + Get Started).
+- `/index`:
+  - Emotion detection page with webcam stream and language selection.
+- `/video`:
+  - MJPEG video feed used by the detection page.
+- `/current_emotion`:
+  - JSON API for the latest detected emotion.
+- `/result` (POST):
+  - Recommendation endpoint. Chooses Spotify or YouTube flow based on form input.
+- `/history`:
+  - Calendar view of detected emotions per day.
+- `/history_data`:
+  - JSON API for calendar data and emotion distribution.
+- `/favorites`:
+  - List of saved favorite tracks/videos.
+- `/add_to_wishlist` and `/remove_from_wishlist`:
+  - JSON APIs to manage favorites.
+- `/spotify_login` and `/callback`:
+  - Spotify OAuth flow endpoints.
+- `/logout`:
+  - Ends session, releases camera resources, redirects to login.
+
+## Technologies Used
+
+- Python 3
+- Flask (web framework)
+- SQLAlchemy + SQLite (user, history, favorites storage)
+- OpenCV (webcam capture and face detection)
+- TensorFlow/Keras (emotion classification model)
+- NumPy (image pre-processing)
+- Requests (HTTP to Spotify and YouTube APIs)
+- Spotify Web API (playlist and track data)
+- YouTube Data API v3 (playlist and video data)
+- HTML, CSS, JavaScript (frontend)
+- Bootstrap 5 (UI components)
+- Font Awesome + Google Fonts (icons and typography)
+
 ## How It Works
 
 ### Workflow
@@ -112,11 +178,6 @@ emusify_final/
 - google-api-python-client==2.95.0
 - spotipy==2.23.0
 - pillow
-
-## Group Members
-- Gautham Kuckian
-- Prajjwal Vishwakarma
-- Dipanshu Vartak
 
 ## Screenshots
 
